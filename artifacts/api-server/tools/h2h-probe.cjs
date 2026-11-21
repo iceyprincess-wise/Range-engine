@@ -5,7 +5,13 @@
 const fs = require("fs"), path = require("path");
 const storePath = path.join(__dirname, "..", "data", "store.json");
 if (!fs.existsSync(storePath)) { console.error("missing store:", storePath); process.exit(1); }
-const s = JSON.parse(fs.readFileSync(storePath, "utf8"));
+let s;
+try {
+  s = JSON.parse(fs.readFileSync(storePath, "utf8"));
+} catch {
+  console.error("unreadable store:", storePath);
+  process.exit(1);
+}
 const g = Object.values(s.games || {});
 // Usage: node h2h-probe.cjs [home-substring] [away-substring]  (defaults: portland fever)
 const homeNeed = (process.argv[2] || "portland").toLowerCase();

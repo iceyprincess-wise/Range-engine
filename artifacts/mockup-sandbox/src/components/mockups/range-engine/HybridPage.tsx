@@ -164,8 +164,8 @@ export function HybridPage({ apiBase, onClose }: { apiBase: string; onClose: () 
       {err && <p className="text-[11px] text-red-400 mb-2">{err}</p>}
 
       <div className="flex flex-wrap gap-2 mb-3">
-        <button onClick={doExport} disabled={busy !== null} className={btn}>⬆ Export current store to inbox</button>
-        <button onClick={() => doImport()} disabled={busy !== null || (inbox?.newCount ?? 0) === 0} className={btn}>Send all new to warehouse</button>
+        <button onClick={doExport} disabled={busy !== null || inbox?.parseError === true} className={btn}>⬆ Export current store to inbox</button>
+        <button onClick={() => doImport()} disabled={busy !== null || inbox?.parseError === true || (inbox?.newCount ?? 0) === 0} className={btn}>Send all new to warehouse</button>
         <button onClick={doCopy} disabled={busy !== null} className={btn}>{copied ? "✓ Copied" : "📋 Copy inbox JSON"}</button>
         <button onClick={doDownload} disabled={busy !== null} className={btn}>⬇ Download inbox file</button>
       </div>
@@ -235,7 +235,7 @@ export function HybridPage({ apiBase, onClose }: { apiBase: string; onClose: () 
                     {g.status === "new" ? "new" : g.status === "invalid" ? "no scores — can't send" : "already exist"}
                   </span>
                   {g.status === "new" && (
-                    <button onClick={() => doImport([g.id])} disabled={busy !== null} className={btn}>Send</button>
+                    <button onClick={() => doImport([g.id])} disabled={busy !== null || inbox?.parseError === true} className={btn}>Send</button>
                   )}
                 </div>
               </div>

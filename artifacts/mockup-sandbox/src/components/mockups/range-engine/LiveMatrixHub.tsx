@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 // vanish on close/reload and cost fresh quota to re-fetch. They persist
 // for 10 minutes; stale entries are dropped on load.
 const LIVE_MATRIX_CACHE_KEY = "rangengine_v3_livematrix_v1";
+const LIVE_MATRIX_LAST_REFRESH_KEY = "rangengine_v3_livematrix_last_refresh_v1";
 const LIVE_MATRIX_CACHE_TTL_MS = 10 * 60 * 1000;
 function loadLiveMatrixCache(): { matchStats: Record<string, any>; stallStatus: Record<string, any>; apiReferenceMap: Record<string, any>; hasRefreshed: boolean; fetchedAt: Record<string, number> } {
   try {
@@ -78,7 +79,8 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
   const [hasRefreshed, setHasRefreshed] = useState(liveCache.hasRefreshed);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   // D-2026-11-17-24: minimum 30s between Refresh Board taps.
-  const lastRefreshAtRef = useRef(0);
+  // D-2026-11-21-144: persisted — a reload used to reset the throttle.
+  const lastRefreshAtRef = useRef<number>(() => { try { return Number(localStorage.getItem(LIVE_MATRIX_LAST_REFRESH_KEY) ?? 0) || 0; } catch { return 0; } }());
   // D-2026-11-17-25: persist live state with a short TTL.
   // D-2026-11-17-42: skip the first run — it used to re-stamp ts on
   // mount, so a 9-minute-old entry survived ~10 more minutes.
@@ -125,13 +127,21 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
 
   // Safety: ensure history is an array before filtering
   const safeHistory = Array.isArray(history) ? history : [];
-  // D-2026-11-18-64: age of the freshest restored entry, for the
-  // "restored from cache" line — a cached score must never look
+  // D-2026-11-18-64 / D-2026-11-21-146: age of the OLDEST restored entry,
+  // for the "restored from cache" line — a cached score must never look
   // as fresh as a live one.
   const restoredAgeSecs = restoredFromCache && Object.keys(fetchedAt).length > 0
-    ? Math.max(0, Math.round((Date.now() - Math.max(...Object.values(fetchedAt))) / 1000))
+    ? Math.max(0, Math.round((Date.now() - Math.min(...Object.values(fetchedAt))) / 1000))
     : null;
   const restoredAgeText = restoredAgeSecs == null ? null : restoredAgeSecs < 60 ? `${restoredAgeSecs}s` : `${Math.floor(restoredAgeSecs / 60)}m ${restoredAgeSecs % 60}s`;
+  // D-2026-11-21-145: the age/throttle labels read Date.now() at
+  // render and never ticked — force a 1s re-render while either can show.
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (restoredAgeText == null && !refreshError?.startsWith("Refresh available in")) return;
+    const iv = setInterval(() => setClockTick((t) => t + 1), 1000);
+    return () => clearInterval(iv);
+  }, [restoredAgeText, refreshError]);
   // ONLY show games that you have analyzed and are waiting for results
   const pendingGames = safeHistory.filter((h) => h && h.outcome === "PENDING");
 
@@ -175,6 +185,7 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
         return;
       }
       lastRefreshAtRef.current = Date.now();
+      try { localStorage.setItem(LIVE_MATRIX_LAST_REFRESH_KEY, String(lastRefreshAtRef.current)); } catch { /* best-effort */ }
       const liveEvents = data.events;
 
       let updatedHistory = [...history];
@@ -237,8 +248,12 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
           // UNDER wins below best_under_line, exact line is a PUSH. A home-team
           // win says nothing about a totals range, so it must never decide WIN/LOSS.
           if (matchedApiGame.status?.type === "finished" || matchedApiGame.status?.type === "ended") {
-            const homeScore = matchedApiGame.homeScore?.current || 0;
-            const awayScore = matchedApiGame.awayScore?.current || 0;
+            // D-2026-11-21-142: a finished event with no score fields
+            // must never settle as 0-0 — bail out, no outcome, no save.
+            // (forEach callback, so return skips to the next game.)
+            if (typeof matchedApiGame.homeScore?.current !== "number" || typeof matchedApiGame.awayScore?.current !== "number") return;
+            const homeScore = matchedApiGame.homeScore.current;
+            const awayScore = matchedApiGame.awayScore.current;
             const total = homeScore + awayScore;
             const dec: string = game.result?.decision ?? "";
             const overLine = game.result?.best_over_line;
@@ -270,7 +285,9 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
         }
       });
 
-      setApiReferenceMap(newRefMap);
+      // D-2026-11-21-141: never wipe still-fresh linkage on a zero-match
+      // refresh — merge into the previous map instead of replacing it.
+      setApiReferenceMap((prev) => ({ ...prev, ...newRefMap }));
       // D-2026-11-18-61: stamp ONLY the games this refresh touched —
       // untouched entries keep their own fetchedAt and still expire.
       const now = Date.now();
@@ -350,7 +367,14 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
         timeouts: getStat("Other", "Timeouts"),
         ppgAllowed: { home: getStat("Scoring", "Points against").home, away: getStat("Scoring", "Points against").away }
       };
-      
+
+      // D-2026-11-21-143: missing possession ("—") is not a verified
+      // normal 50% — report UNKNOWN and stamp nothing as verified.
+      if (parsedStats.possession.home === "—" || parsedStats.possession.away === "—") {
+        setStallStatus(prev => ({ ...prev, [historyId]: { risk: "UNKNOWN", note: "Possession data unavailable — no stall assessment.", verifiedAt: null } }));
+        return;
+      }
+
       setMatchStats(prev => ({ ...prev, [historyId]: parsedStats }));
       setFetchedAt((prev) => ({ ...prev, [historyId]: Date.now() }));
       // D-2026-11-19-102: a successful manual sync is fresh data, not a
@@ -384,9 +408,9 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
   };
 
   return (
-    <div className="p-5 bg-gradient-to-b from-slate-950 to-zinc-950 rounded-2xl shadow-2xl border border-yellow-500/10" style={{ background: 'linear-gradient(180deg, rgba(24, 23, 37, 0.6) 0%, rgba(24, 23, 37, 0.4) 100%)', backdropFilter: 'blur(12px)' }}>
+    <div className="p-5 rounded-2xl shadow-2xl border border-yellow-500/10" style={{ background: 'linear-gradient(180deg, rgba(24, 23, 37, 0.6) 0%, rgba(24, 23, 37, 0.4) 100%)', backdropFilter: 'blur(12px)' }}>
       <div className="flex justify-between items-center mb-6 border-b border-yellow-500/20 pb-4">
-        <h2 className="text-xl font-black uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-yellow-300">
+        <h2 className="text-xl font-black uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-amber-500">
           <span className="text-white">📡 Global</span> Live Matrix
         </h2>
         <Button
@@ -455,7 +479,7 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
                     <Button
                       onClick={() => handleManualSync(game.id, apiMatchData?.id)}
                       disabled={isSyncing || !isLive}
-                      className={`px-4 py-2 font-black uppercase text-xs rounded-md shadow-lg border transition-all ${(isSyncing || !isLive) ? 'bg-zinc-800/30 text-zinc-500 border-zinc-600/30 opacity-50 cursor-not-allowed' : 'bg-gradient-to-r from-yellow-600 to-yellow-600 text-white border-yellow-400/50 hover:from-yellow-500 hover:to-yellow-500 hover:shadow-yellow-500/20'} h-auto min-h-0 disabled:pointer-events-auto`}
+                      className={`px-4 py-2 font-black uppercase text-xs rounded-md shadow-lg border transition-all ${(isSyncing || !isLive) ? 'bg-zinc-800/30 text-zinc-500 border-zinc-600/30 opacity-50 cursor-not-allowed' : 'bg-gradient-to-r from-yellow-600 to-yellow-500 text-white border-yellow-400/50 hover:from-yellow-500 hover:to-yellow-400 hover:shadow-yellow-500/20'} h-auto min-h-0 disabled:pointer-events-auto`}
                     >
                       {isSyncing ? "Syncing..." : "⚡ LIVE SYNC"}
                     </Button>
@@ -476,7 +500,7 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
                       {stall && (
                         <div className={`col-span-2 md:col-span-4 p-4 mt-2 border rounded-lg font-semibold flex flex-col justify-center ${stall.risk === 'HIGH' ? 'bg-red-950/30 border-red-600/50 text-red-300' : stall.risk === 'MODERATE' ? 'bg-yellow-950/30 border-yellow-600/50 text-yellow-300' : 'bg-zinc-800/40 border-zinc-600/50 text-zinc-300'}`}>
                            <span className="block mb-1">{stall.note}</span> 
-                           <span className="text-[10px] font-black opacity-70 uppercase tracking-widest">VERIFIED SYNC: {stall.verifiedAt}</span>
+                           {stall.verifiedAt ? (<span className="text-[10px] font-black opacity-70 uppercase tracking-widest">VERIFIED SYNC: {stall.verifiedAt}</span>) : null}
                         </div>
                       )}
                     </div>

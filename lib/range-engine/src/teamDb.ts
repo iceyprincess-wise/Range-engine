@@ -367,7 +367,7 @@ export const TEAM_DB: Record<
 const TEAM_FULL_NAMES: Record<string, string[]> = {
   lakers: ["los angeles lakers", "la lakers"],
   celtics: ["boston celtics"],
-  warriors: ["golden state warriors"],
+  warriors: ["golden state warriors", "gs warriors"],
   heat: ["miami heat"],
   nuggets: ["denver nuggets"],
   bucks: ["milwaukee bucks"],
@@ -377,7 +377,7 @@ const TEAM_FULL_NAMES: Record<string, string[]> = {
   suns: ["phoenix suns"],
   mavericks: ["dallas mavericks"],
   mavs: ["dallas mavericks", "dallas mavs"],
-  knicks: ["new york knicks"],
+  knicks: ["new york knicks", "ny knicks"],
   nets: ["brooklyn nets"],
   bulls: ["chicago bulls"],
   spurs: ["san antonio spurs"],
@@ -430,7 +430,7 @@ export function lookupTeam(
   // this team: it falls through to the honest league proxy below.
   for (const [k, v] of Object.entries(TEAM_DB)) {
     const full = TEAM_FULL_NAMES[k];
-    if (full && full.includes(normalized))
+    if (full && full.some((f) => f.replace(/[^a-z0-9]/g, "") === compact))
       return { stats: v, source: "DB", proxyCapped: false, capValue: 0 };
   }
   // Tier 2 Proxy — PPG STRICTLY capped at league DNA proxy PPG (anti-hallucination)
@@ -460,6 +460,7 @@ export function lookupTeam(
 export function autoCorrectTeamName(input: string): string {
   const corrections: Record<string, string> = {
     LAL: "Los Angeles Lakers",
+    "LA Clippers": "Los Angeles Clippers",
     Fener: "Fenerbahce Istanbul",
     GS: "Galatasaray",
     BJK: "Besiktas JK",

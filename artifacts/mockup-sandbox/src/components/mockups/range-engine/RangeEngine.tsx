@@ -401,7 +401,7 @@ export function RangeEngine() {
         : `${API_BASE}/api/v1/games/tournaments?force=1&date=${today}`;
       try {
         const t = await fetch(url).then((r) => (r.ok ? r.json() : null));
-        if (t && Array.isArray(t.tournaments)) {
+        if (t && Array.isArray(t.tournaments) && t.stale === false && t.partial !== true) {
           setGTours(t.tournaments);
           setGMeta(t);
           saveTournamentsBank(t, today);
@@ -536,7 +536,7 @@ export function RangeEngine() {
     setRefreshing(true);
     try {
       const t = await fetch(`${API_BASE}/api/v1/games/tournaments?update=1&date=${today}`).then((r) => (r.ok ? r.json() : null));
-      if (t && Array.isArray(t.tournaments) && t.tournaments.length > 0) { setGTours(t.tournaments); setGMeta(t); saveTournamentsBank(t, today); }
+      if (t && Array.isArray(t.tournaments) && t.tournaments.length > 0 && t.partial !== true) { setGTours(t.tournaments); setGMeta(t); saveTournamentsBank(t, today); }
       else if (t) {
         const banked = loadTournamentsBank(today);
         if (banked && banked.tournaments.length > 0) { setGTours(banked.tournaments); setGMeta(banked); }
@@ -610,6 +610,9 @@ export function RangeEngine() {
   };
 
   const betFill = (g: any) => {
+    // D-2026-11-21-150: picking a second game must not leave the old
+    // fixture's verdict under the new fixture's inputs.
+    if (phase !== "idle") { handleReset(); setResearchData(null); }
     setHomeTeam(g.home);
     setAwayTeam(g.away);
     setLeague(`${g.country} - ${g.tournament}`);
@@ -646,6 +649,10 @@ export function RangeEngine() {
   // D-2026-11-17-17: when the phase is IDLE (delay null) the display
   // freezes instead of ticking 1:00 -> 0:00 forever with no sync.
   const [refreshCountdown, setRefreshCountdown] = useState(() => nextCountdownSec(koTime, currentTime, date, today) ?? 60);
+  // D-2026-11-21-149: the previous phase target — the old updater
+  // snapped back to the phase delay on every tick, so the countdown
+  // oscillated 600 -> 599 -> 600 forever and never reached 0.
+  const prevTargetRef = useRef<number | null>(null);
   const [isReanalyzing, setIsReanalyzing] = useState(false);
   const [reanalysisProgress, setReanalysisProgress] = useState(0);
   // D-2026-11-17-18: the message was set 6x but its value was discarded
@@ -661,19 +668,20 @@ export function RangeEngine() {
   // This is the single, bulletproof source of truth for the 60s countdown.
   useEffect(() => {
     const mainSyncTimer = setInterval(() => {
+      // D-2026-11-21-149: snap ONLY when the phase delay itself changes.
+      // The old updater re-read the target inside setState and snapped
+      // whenever |target - (prev-1)| > 1, so a 600s phase re-snapped to
+      // 600 on every second tick and 0 was unreachable (D-56(b)).
+      const target = nextCountdownSec(koTime, currentTime, date, today);
+      if (target === null) return; // IDLE: freeze the display, poll nothing
+      if (prevTargetRef.current !== target) {
+        prevTargetRef.current = target;
+        setRefreshCountdown(target);
+        return;
+      }
       setRefreshCountdown((prev) => {
-        // D-2026-11-19-100: re-sync to the real next-poll delay on every
-        // tick — the old decrement-only clock never noticed a phase change
-        // (10:00 -> 4:30 -> 90s), so the display froze at the stale
-        // phase's value (D-56(b)). A jump of more than 1s from the
-        // expected prev-1 means the phase moved: snap to the target.
-        // D-2026-11-17-17: IDLE polls nothing — freeze the display
-        // instead of ticking 1:00 -> 0:00 forever with no sync firing.
-        const target = nextCountdownSec(koTime, currentTime, date, today);
-        if (target === null) return prev;
-        if (Math.abs(target - (prev - 1)) > 1) return target;
         const next = prev - 1;
-        if (next < 0) return 60; // wrap-around after hitting 0
+        if (next < 0) return target; // wrap to the CURRENT phase delay
         return next;
       });
     }, 1000);
@@ -1165,9 +1173,10 @@ export function RangeEngine() {
       case 1: return hg + ag > 0 ? `${hg + ag} warehouse games loaded` : "awaiting warehouse data";
       case 2: return researchData?.homeFt ? `FT ${researchData.homeFt}% · 3PT ${researchData.homePt3 ?? "—"}% (home side)` : "shooting splits pending";
       case 3: return (researchData?.homeArenaPPG ?? 0) > 0 || (researchData?.awayRoadPPG ?? 0) > 0 ? `Rule 5/6 — arena ${researchData?.homeArenaPPG ?? "—"} · road ${researchData?.awayRoadPPG ?? "—"} PPG (efficiency & pace inputs ready)` : "Rule 5/6 — efficiency & pace inputs pending";
-      case 4: return `peak collapse ${researchData?.collapsePct ?? 0}% across ${hg + ag} studied games`;
+      case 4: return `peak collapse ${researchData?.collapsePct ?? "—"}% across ${hg + ag} studied games`;
       case 5: return `${getLeagueDNA(league).name} · width cap ${getLeagueDNA(league).maxWidth} pts`;
       case 6: return news > 0 ? `${news} real news reports scanned${detectKeyOut().out ? " · KEY-OUT SIGNAL" : ""}` : "no injury reports found — nothing invented";
+      case 7: return `Block 3 — hook ±1.5 · ${getLeagueDNA(league).name} hammer edge ${getLeagueDNA(league).hammerEdge} pts · peak collapse ${researchData?.collapsePct ?? "—"}%`;
       default: return "";
     }
   }
@@ -1215,9 +1224,9 @@ export function RangeEngine() {
           away_ft: rd?.awayFt ?? undefined,
           home_pt3: rd?.homePt3 ?? undefined,
           away_pt3: rd?.awayPt3 ?? undefined,
-          home_arena_ppg: rd?.homeArenaPPG,
-          away_arena_ppg: rd?.awayRoadPPG,
-          h2h_avg_total: rd?.h2hAvgTotal,
+          home_arena_ppg: rd?.homeArenaPPG ?? undefined,
+          away_arena_ppg: rd?.awayRoadPPG ?? undefined,
+          h2h_avg_total: rd?.h2hAvgTotal ?? undefined,
           homeFoulRate: rd?.homeFoulRate,
           awayFoulRate: rd?.awayFoulRate,
           homeFtAttempts: rd?.homeFtAttempts,
@@ -1292,6 +1301,10 @@ export function RangeEngine() {
   const [reconfirm, setReconfirm] = useState<"pending" | "match" | "variance" | null>(null);
   useEffect(() => {
     if (phase !== "result" || !result || !homeInfo || !awayInfo || !overLow || !underHigh) { setReconfirm(null); return; }
+    // D-2026-11-21-152: do not reconfirm against an unmeasured
+    // recompute — wait for this fixture's research to land, and do
+    // not overwrite the stored rerun while rd is null.
+    if (researchPhase !== "done" || !(researchData && researchData.homeTeam === homeTeam && researchData.awayTeam === awayTeam)) { setReconfirm(null); return; }
     // D-2026-11-18-65: only this fixture's research may feed the
     // recompute — the same guard as the primary analysis. A stale
     // payload (e.g. a reopened receipt, research for another
@@ -1310,8 +1323,8 @@ export function RangeEngine() {
           under_low: parseFloat(underLow || underHigh), under_high: parseFloat(underHigh),
           home_ft: rd?.homeFt ?? undefined, away_ft: rd?.awayFt ?? undefined,
           home_pt3: rd?.homePt3 ?? undefined, away_pt3: rd?.awayPt3 ?? undefined,
-          home_arena_ppg: rd?.homeArenaPPG, away_arena_ppg: rd?.awayRoadPPG,
-          h2h_avg_total: rd?.h2hAvgTotal,
+          home_arena_ppg: rd?.homeArenaPPG ?? undefined, away_arena_ppg: rd?.awayRoadPPG ?? undefined,
+          h2h_avg_total: rd?.h2hAvgTotal ?? undefined,
           // Same inputs as the primary analysis — the reconfirm previously
           // omitted every foul/rest/referee/weighted field, so Rule 10 ran
           // on different data and any "variance" could be an artifact of
@@ -1342,7 +1355,7 @@ export function RangeEngine() {
       } catch { setReconfirm(null); }
     }, 900);
     return () => clearTimeout(t);
-  }, [result, phase]);
+  }, [result, phase, researchData, researchPhase]);
   function handleReset() {
     // D-2026-11-17-13: "New Analysis" cancels the running hunt — the
     // orphaned interval used to keep running the engine and saving
@@ -1380,7 +1393,7 @@ export function RangeEngine() {
     <div className="min-h-screen bg-black text-white font-mono flex flex-col text-sm select-none" style={{ background: '#000000' }}>
       {tab === "football" && (
         <div className="fixed inset-0 bg-black/95 z-9998 flex flex-col items-center justify-center p-6 overflow-y-auto border border-yellow-500/20" style={{ background: 'rgba(0, 0, 0, 0.95)',  }}>
-          <h1 className="text-4xl font-black text-center mb-4 text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-yellow-300" style={{ textShadow: '0 0 30px rgba(16, 185, 129, 0.4)' }}>⚽ Football Analyser</h1>
+          <h1 className="text-4xl font-black text-center mb-4 text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 to-yellow-500" style={{ textShadow: '0 0 30px rgba(16, 185, 129, 0.4)' }}>⚽ Football Analyser</h1>
           <h2 className="text-zinc-400 font-normal mb-8 text-center text-lg">Coming Soon — Premier Soccer Integration</h2>
           <div className="bg-zinc-900/40 p-6 rounded-xl border border-yellow-900/50 max-w-xl text-left leading-relaxed">
             <p className="text-yellow-400 font-bold mb-3">🚀 Advanced Soccer Analysis Engine</p>
@@ -1403,7 +1416,7 @@ export function RangeEngine() {
             <p className="text-yellow-400 font-black text-sm uppercase tracking-widest">{gMeta?.date === today ? "📡 Covered Games — Today" : `📡 Covered Games — ${gMeta?.date ?? "—"}`}</p>
             <span className="flex items-center gap-2"><Button onClick={() => updateTournaments()} className="text-yellow-300 text-[10px] font-black px-2 py-1 rounded border border-yellow-700 bg-yellow-950/40 uppercase h-auto min-h-0">{refreshing ? "⬆ UPDATING…" : "⬆ UPDATE (spends quota)"}</Button><Button onClick={() => setShowGames(false)} className="text-zinc-400 text-xl px-2 py-0 h-auto min-h-0 border-0 bg-transparent">✕</Button></span>
           </div>
-          <p className="text-[10px] text-zinc-500 mb-3">API quota: {quotaInfo.remaining ?? "—"}/{quotaInfo.limit ?? "—"} remaining · {gMeta?.fromDisk === false ? "fresh UPDATE" : (gMeta?.updatedAt != null && gTours.length > 0 ? "showing last saved update" + (gMeta?.date ? " · " + gMeta.date : " · " + String(gMeta.updatedAt).slice(0, 10)) : "no saved update yet")}{typeof gMeta?.quotaSpent === "number" ? ` — cost ${gMeta.quotaSpent} call${gMeta.quotaSpent === 1 ? "" : "s"}` : ""}{quotaResetLabel ? ` · ${quotaResetLabel}` : ""}</p>
+          <p className="text-[10px] text-zinc-500 mb-3">API quota: {quotaInfo.remaining ?? "—"}/{quotaInfo.limit ?? "—"} remaining · {gMeta?.fromDisk === false ? (gMeta?.partial === true ? "partial UPDATE — incomplete list" : "fresh UPDATE") : (gMeta?.updatedAt != null && gTours.length > 0 ? "showing last saved update" + (gMeta?.date ? " · " + gMeta.date : " · " + String(gMeta.updatedAt).slice(0, 10)) : "no saved update yet")}{typeof gMeta?.quotaSpent === "number" ? ` — cost ${gMeta.quotaSpent} call${gMeta.quotaSpent === 1 ? "" : "s"}` : ""}{quotaResetLabel ? ` · ${quotaResetLabel}` : ""}</p>
           {!gSel ? (
             <div className="space-y-1.5">
               {gTours.length === 0 && refreshing && <p className="text-zinc-500 text-xs">Loading today's tournaments…</p>}
@@ -1465,7 +1478,7 @@ export function RangeEngine() {
                 value={item.key}
                 className={`text-[10px] px-4 py-2 rounded-lg font-bold uppercase tracking-widest transition border data-[state=active]:text-white data-[state=active]:shadow-lg ${
                   tab === item.key
-                    ? "bg-gradient-to-r from-yellow-600 to-yellow-600 text-white border-yellow-400 shadow-lg shadow-yellow-500/50"
+                    ? "bg-gradient-to-r from-yellow-600 to-yellow-500 text-white border-yellow-400 shadow-lg shadow-yellow-500/50"
                     : item.key === "football"
                     ? "text-zinc-300 border-yellow-600/30 hover:border-yellow-500 hover:text-yellow-300 bg-yellow-950/20"
                     : "text-zinc-400 border-yellow-900 hover:border-zinc-500 hover:text-white bg-zinc-900/30"
@@ -2033,7 +2046,7 @@ MATCH CONTEXT — Rule 1 (Time Sync)
                                   className={`w-1.5 h-1.5 rounded-full ${(researchData?.collapsePct ?? 0) > 20 ? "bg-red-500 shadow-[0_0_5px_rgba(239,68,68,0.8)]" : "bg-yellow-500"}`}
                                 ></span>
                                 <span className="text-[8px] text-zinc-500">
-                                  {researchData?.collapsePct ?? 0}% peak · {(researchData?.homeQuarters?.gamesWithQuarters ?? 0) + (researchData?.awayQuarters?.gamesWithQuarters ?? 0)} games studied
+                                  {researchData?.collapsePct ?? "—"}% peak · {(researchData?.homeQuarters?.gamesWithQuarters ?? 0) + (researchData?.awayQuarters?.gamesWithQuarters ?? 0)} games studied
                                 </span>
                               </div>
                             </div>
@@ -2095,7 +2108,7 @@ MATCH CONTEXT — Rule 1 (Time Sync)
                                 if (hs == null || asc == null) {
                                   return <p className="text-[10px] text-zinc-500">No warehouse scoring history for these teams — matrix declines. Nothing invented.</p>;
                                 }
-                                const pct = (l: number, r: number) => Math.round((l / (l + r)) * 100);
+                                const pct = (l: number, r: number) => (l + r === 0 ? 50 : Math.round((l / (l + r)) * 100));
                                 const rows: [string, number | null, number | null][] = [
                                   ["Points Scored", hs, asc],
                                   ["Points Allowed", ha, aa],
@@ -3176,7 +3189,7 @@ Unavailable data is labeled — never invented.`);
                               </span>
                             </div>
                             <p className="text-[9px] text-zinc-400 leading-relaxed">
-                              {researchData?.h2hAvgTotal ? `H2H avg total ${researchData.h2hAvgTotal}. ` : "No recent H2H meetings found. "}Peak quarter-collapse rate {researchData?.collapsePct ?? 0}% across studied games.
+                              {researchData?.h2hAvgTotal ? `H2H avg total ${researchData.h2hAvgTotal}. ` : "No recent H2H meetings found. "}Peak quarter-collapse rate {researchData?.collapsePct ?? "—"}% across studied games.
                             </p>
                           </div>
                         </div>
@@ -3742,7 +3755,7 @@ Unavailable data is labeled — never invented.`);
                       <div className="space-y-1">
                         <p className="text-[10px] text-zinc-300">2nd-half fade: {homeTeam} {fadeH} pts ({hn}g) · {awayTeam} {fadeA} pts ({an}g)</p>
                         <p className={`text-[10px] font-bold ${level === "HIGH" ? "text-red-400" : level === "MODERATE" ? "text-yellow-400" : "text-zinc-400"}`}>
-                          STALL RISK: {level} — fused with Collapse % {researchData?.collapsePct ?? 0}% feeding Rule 7 automatically.
+                          STALL RISK: {level} — fused with Collapse % {researchData?.collapsePct ?? "—"}% feeding Rule 7 automatically.
                         </p>
                       </div>
                     );

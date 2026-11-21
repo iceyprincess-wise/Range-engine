@@ -2,8 +2,11 @@ const fs = require("fs"), path = require("path");
 const dir = path.join(__dirname, "..", "data");
 const predKeys = ["recommendation","pick","verdict","predictedRange","finalRange","range","betLine","line","confidence"];
 const teamKeys = ["homeTeam","home","teams","matchup","fixture"];
+const looksLikeHistory = o => o && typeof o === "object" && !Array.isArray(o)
+  && "homeTeam" in o && "awayTeam" in o && o.result && typeof o.result === "object"
+  && typeof o.result.lb === "number" && typeof o.result.hb === "number";
 const looksLikeAnalysis = o => o && typeof o === "object" && !Array.isArray(o)
-  && predKeys.some(k => k in o) && teamKeys.some(k => k in o);
+  && (predKeys.some(k => k in o) && teamKeys.some(k => k in o) || looksLikeHistory(o));
 const found = [];
 const walk = (v, src, depth) => {
   if (depth > 6 || !v) return;

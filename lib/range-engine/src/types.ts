@@ -88,18 +88,18 @@ export interface AnalysisArchiveEntry {
 export interface ResearchData {
   homeTeam: string;
   awayTeam: string;
-  homeArenaPPG: number;
-  awayRoadPPG: number;
+  homeArenaPPG: number | null;
+  awayRoadPPG: number | null;
   homeArenaAllowed: number | null;
   awayRoadAllowed: number | null;
-  h2hAvgTotal: number;
+  h2hAvgTotal: number | null;
   homeFt: number | null;
   awayFt: number | null;
   homePt3: number | null;
   awayPt3: number | null;
   homePt2: number | null;
   awayPt2: number | null;
-  collapsePct: number;
+  collapsePct: number | null;
   homeInjuries: string;
   awayInjuries: string;
   homeRecentForm: string[];
@@ -110,8 +110,8 @@ export interface ResearchData {
   awayThreePtPct: number | null;
   homeFgPct: number | null;
   awayFgPct: number | null;
-  homeOffPpg: number;
-  awayOffPpg: number;
+  homeOffPpg: number | null;
+  awayOffPpg: number | null;
   homeDefPpg: number | null;
   awayDefPpg: number | null;
   homePointDiff: number | null;

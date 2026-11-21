@@ -170,13 +170,19 @@ router.get("/v1/games/tournaments-bank", (_req: Request, res: Response) => {
   return res.status(404).json({ error: "no saved tournaments bank yet — run a complete tournaments UPDATE first (?update=1), then pull this endpoint and commit artifacts/api-server/data/tournaments-bank.json" });
 });
 
-// SCHEDULE — 1 call first tap per tournament per day, disk forever after (works quota-dead).
+// SCHEDULE — 1 call first tap per tournament per day, disk forever after (disk-cached schedules work quota-dead; a cache miss still spends 1 call).
 router.get("/v1/games/schedule", async (req: Request, res: Response) => {
   const tid = Number(req.query.tid);
   if (!tid) return res.status(400).json({ error: "tid is required" });
   const key = tid + "-" + daySegments(req);
   if (disk.schedules[key]) return res.json({ ...disk.schedules[key], fromDisk: true, quotaSpent: 0 });
   if (!RAPIDAPI_KEY) return res.status(500).json({ error: "Missing RAPIDAPI_KEY" });
+  // D-2026-11-21-132: refuse at known-zero quota — the old code spent a
+  // provider call at remaining 0. (Disk-cached schedules above already
+  // returned, so reaching here always spends 1 call.)
+  if (quota.remaining !== null && quota.remaining <= 0) {
+    return res.status(429).json({ error: "API quota exhausted — schedule refused; retry after reset", remaining: quota.remaining, resetAt: quota.resetAt, resetInSec: quota.resetInSec });
+  }
   try {
     const data = await apiFetch("/api/basketball/tournament/" + tid + "/schedules/" + daySegments(req));
     rememberGames(data?.events || []);

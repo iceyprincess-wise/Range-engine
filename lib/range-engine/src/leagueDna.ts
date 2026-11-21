@@ -194,7 +194,14 @@ export function getLeagueDNA(league: string) {
     return { ...LEAGUE_DNA_PROFILES.ISRAEL, key: "ISRAEL" };
   if (lg.includes("PBA") || lg.includes("PHILIPPINES"))
     return { ...LEAGUE_DNA_PROFILES.PBA, key: "PBA" };
-  if (lg.includes("NBL") || lg.includes("AUSTRALIA"))
+  // D-2026-11-21-159: WNBL is the women's league — it must never be
+  // priced on the Australian men's NBL profile. Bare "NBL" with no
+  // Australia token also falls through to DEFAULT: a bare-typed "NBL"
+  // cannot be told apart from Bulgaria/Czech/Latvian NBLs (the genuine
+  // Australian NBL typed without a country is the honest cost).
+  if (lg.includes("WNBL"))
+    return { ...LEAGUE_DNA_PROFILES.WNBA, name: "WNBL (women's pro)", key: "WNBL" };
+  if (lg.includes("NBL") && lg.includes("AUSTRALIA"))
     return { ...LEAGUE_DNA_PROFILES.NBL, key: "NBL" };
   if (lg.includes("NCAA") || lg.includes("COLLEGE"))
     return { ...LEAGUE_DNA_PROFILES.NCAA, key: "NCAA" };

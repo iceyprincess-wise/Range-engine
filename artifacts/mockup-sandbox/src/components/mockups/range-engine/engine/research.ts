@@ -229,7 +229,7 @@ export async function fetchResearchData(
       const worstFade = Math.max(fadeH ?? -999, fadeA ?? -999);
       const bestSurge = Math.min(fadeH ?? 999, fadeA ?? 999);
       apiData.defStallRisk = worstFade > 6 ? "HIGH" : worstFade > 3 ? "MODERATE" : "LOW";
-      apiData.defStallNote = `Warehouse quarter history: 2nd-half fade — home ${fadeH ?? "n/a"} pts, away ${fadeA ?? "n/a"} pts vs 1st half. Peak collapse ${apiData.collapsePct ?? 0}%.`;
+      apiData.defStallNote = `Warehouse quarter history: 2nd-half fade — home ${fadeH ?? "n/a"} pts, away ${fadeA ?? "n/a"} pts vs 1st half. Peak collapse ${apiData.collapsePct ?? "—"}%.`;
       apiData.offSurgeRisk = bestSurge < -4 ? "HIGH" : bestSurge < -1.5 ? "MODERATE" : "LOW";
       apiData.offSurgeNote = `2nd-half uptick — home ${fadeH != null ? -fadeH : "n/a"} pts, away ${fadeA != null ? -fadeA : "n/a"} pts. Computed from stored quarters, not simulated.`;
     }
@@ -246,9 +246,10 @@ export async function fetchResearchData(
       if (injRes.ok) {
         sourcesScanned++;
         const injData = await injRes.json();
+        const normTeam = (s: string) => s.trim().toLowerCase().replace(/^la\s+/, "los angeles ");
         const linesFor = (team: string) =>
           (Array.isArray(injData?.injuries) ? injData.injuries : [])
-            .filter((x: any) => String(x?.team ?? "").trim().toLowerCase() === team.trim().toLowerCase())
+            .filter((x: any) => normTeam(String(x?.team ?? "")) === normTeam(team))
             .map((x: any) => `${x.player} — ${x.status}${x.comment ? ` (${x.comment})` : ""}`)
             .join("; ");
         const homeInjLines = linesFor(homeTeam);
@@ -388,25 +389,18 @@ export async function fetchResearchData(
   const awayPaintPts: number | null = apiData.awayPaintPts == null ? null : parseNumber(apiData.awayPaintPts, 0);
   const homeTurnoverPts: number | null = apiData.homeTurnoverPts == null ? null : parseNumber(apiData.homeTurnoverPts, 0);
   const awayTurnoverPts: number | null = apiData.awayTurnoverPts == null ? null : parseNumber(apiData.awayTurnoverPts, 0);
-  const homeArenaPPG = parseNumber(
-    apiData.homeArenaPPG ?? apiData.home_arena_ppg ?? apiData.home_ppg,
-    0,
-  );
-  const awayRoadPPG = parseNumber(
-    apiData.awayRoadPPG ?? apiData.away_road_ppg ?? apiData.away_ppg,
-    0,
-  );
-  // Fallback is 0 ("no H2H data"), NEVER home+away PPG: the old fallback
-  // fabricated an H2H average from the arena splits, which then enabled
-  // the 60/40 weighted PPG in runEngine on invented data.
-  const h2hAvgTotal = parseNumber(
-    apiData.h2hAvgTotal ?? apiData.h2h_avg_total ?? apiData.h2h_total,
-    0,
-  );
-  const collapsePct = parseNumber(
-    apiData.collapsePct ?? apiData.collapse_pct ?? apiData.collapse_probability,
-    0,
-  );
+  const homeArenaPPGRaw = apiData.homeArenaPPG ?? apiData.home_arena_ppg ?? apiData.home_ppg;
+  const homeArenaPPG: number | null = homeArenaPPGRaw == null ? null : parseNumber(homeArenaPPGRaw, 0);
+  const awayRoadPPGRaw = apiData.awayRoadPPG ?? apiData.away_road_ppg ?? apiData.away_ppg;
+  const awayRoadPPG: number | null = awayRoadPPGRaw == null ? null : parseNumber(awayRoadPPGRaw, 0);
+  // Unmeasured stays null ("no H2H data"), NEVER home+away PPG and NEVER
+  // a fabricated 0: the old fallback fabricated an H2H average from the
+  // arena splits, which then enabled the 60/40 weighted PPG in runEngine
+  // on invented data (D-2026-11-21-117).
+  const h2hAvgTotalRaw = apiData.h2hAvgTotal ?? apiData.h2h_avg_total ?? apiData.h2h_total;
+  const h2hAvgTotal: number | null = h2hAvgTotalRaw == null ? null : parseNumber(h2hAvgTotalRaw, 0);
+  const collapsePctRaw = apiData.collapsePct ?? apiData.collapse_pct ?? apiData.collapse_probability;
+  const collapsePct: number | null = collapsePctRaw == null ? null : parseNumber(collapsePctRaw, 0);
   const recentTotals = parseNumberArray(apiData.recentTotals ?? []);
 
   const seasonHomeInjuries = formatInjuryNotes(
@@ -499,7 +493,7 @@ export async function fetchResearchData(
   // pooled banked OT rate (prematch) is the primary signal; the PPG
   // margin heuristic remains only as the no-OT-data fallback.
   const otRateMeasured: number | null = apiData.otRate ?? null;
-  const hasOtData = otRateMeasured != null || homeArenaPPG > 0 || awayRoadPPG > 0;
+  const hasOtData = otRateMeasured != null || (homeArenaPPG ?? 0) > 0 || (awayRoadPPG ?? 0) > 0;
   const otRisk: "LOW" | "MODERATE" | "HIGH" | "UNKNOWN" = !hasOtData ? "UNKNOWN" :
     otRateMeasured != null
       ? otRateMeasured >= 0.15
@@ -507,7 +501,7 @@ export async function fetchResearchData(
         : otRateMeasured >= 0.07
         ? "MODERATE"
         : "LOW"
-      : Math.abs(homeArenaPPG - awayRoadPPG) <= 6
+      : Math.abs((homeArenaPPG ?? 0) - (awayRoadPPG ?? 0)) <= 6
       ? "MODERATE"
       : "LOW";
   const otNote =
@@ -537,8 +531,10 @@ export async function fetchResearchData(
   const homeFgPct: number | null = homeFgPctRaw == null ? null : normalizePercent(homeFgPctRaw);
   const awayFgPctRaw = apiData.awayFgPct ?? apiData.away_fg_pct ?? apiData.awayFieldGoalPct;
   const awayFgPct: number | null = awayFgPctRaw == null ? null : normalizePercent(awayFgPctRaw);
-  const homeOffPpg = parseNumber(apiData.homeOffPpg ?? apiData.home_off_ppg ?? apiData.homeOffensePpg ?? homeArenaPPG, 0);
-  const awayOffPpg = parseNumber(apiData.awayOffPpg ?? apiData.away_off_ppg ?? apiData.awayOffensePpg ?? awayRoadPPG, 0);
+  const homeOffPpgRaw = apiData.homeOffPpg ?? apiData.home_off_ppg ?? apiData.homeOffensePpg ?? homeArenaPPG;
+  const homeOffPpg: number | null = homeOffPpgRaw == null ? null : parseNumber(homeOffPpgRaw, 0);
+  const awayOffPpgRaw = apiData.awayOffPpg ?? apiData.away_off_ppg ?? apiData.awayOffensePpg ?? awayRoadPPG;
+  const awayOffPpg: number | null = awayOffPpgRaw == null ? null : parseNumber(awayOffPpgRaw, 0);
   // Defensive PPG is the measured points-ALLOWED average or NOTHING.
   // The old fallback substituted the team's own OFFENSIVE PPG: the
   // panel printed "PPG DEFENSE 85.5" for a team whose real allowed
@@ -558,8 +554,8 @@ export async function fetchResearchData(
   const homeArenaAllowed: number | null = homeArenaAllowedRaw == null ? null : parseNumber(homeArenaAllowedRaw, 0);
   const awayRoadAllowedRaw = apiData.awayRoadAllowed ?? apiData.away_road_allowed;
   const awayRoadAllowed: number | null = awayRoadAllowedRaw == null ? null : parseNumber(awayRoadAllowedRaw, 0);
-  const homePointDiff: number | null = awayDefPpg == null ? null : parseFloat((homeOffPpg - awayDefPpg).toFixed(1));
-  const awayPointDiff: number | null = homeDefPpg == null ? null : parseFloat((awayOffPpg - homeDefPpg).toFixed(1));
+  const homePointDiff: number | null = awayDefPpg == null || homeOffPpg == null ? null : parseFloat((homeOffPpg - awayDefPpg).toFixed(1));
+  const awayPointDiff: number | null = homeDefPpg == null || awayOffPpg == null ? null : parseFloat((awayOffPpg - homeDefPpg).toFixed(1));
   // No endpoint in the repo returns lead-time fields, so a missing value must
   // render as "no data" ("--", the UI's own placeholder) — never "0% in lead",
   // which would present an unmeasured zero as a measured one.
@@ -709,7 +705,10 @@ export async function fetchResearchDataCached(
       // well-shaped payload is a hit; anything else refetches.
       const p: any = entry!.payload;
       if (p && typeof p === "object" && typeof p.homeTeam === "string" && typeof p.awayTeam === "string") {
-        return p as ResearchData;
+        // D-2026-11-21-155: a cached liveScore is a stale clock/score
+        // (TTL 6h) — never serve it as live, and never re-report the
+        // original fetch's researchMs/sourcesScanned as this call's.
+        return { ...p, liveScore: null, researchMs: 0, sourcesScanned: 0 } as ResearchData;
       }
     }
   }

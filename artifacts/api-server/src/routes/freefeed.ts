@@ -542,9 +542,10 @@ router.get("/v1/freefeed/referees", async (req: Request, res: Response) => {
   });
 });
 
-let rotoCache: { at: number; games: any[] } | null = null;
+let rotoCache: { at: number; date: string; games: any[] } | null = null;
 const fetchRotoLineups = async (): Promise<any[]> => {
-  if (rotoCache && Date.now() - rotoCache.at < 10 * 60 * 1000) return rotoCache.games;
+  const today = new Date(Date.now() + WAT_OFFSET_MS).toISOString().slice(0, 10);
+  if (rotoCache && rotoCache.date === today && Date.now() - rotoCache.at < 10 * 60 * 1000) return rotoCache.games;
   const html = await pageFetch("https://www.rotowire.com/basketball/nba-lineups.php");
   const teams: { side: string; name: string }[] = [];
   for (const m of html.matchAll(/lineup__mteam is-(visit|home) white">\s*([^<]+?)\s*<span/g))
@@ -565,7 +566,7 @@ const fetchRotoLineups = async (): Promise<any[]> => {
       home: { team: teams[i + 1].name, ...lists[i + 1] },
     });
   }
-  rotoCache = { at: Date.now(), games };
+  rotoCache = { at: Date.now(), date: today, games };
   return games;
 };
 

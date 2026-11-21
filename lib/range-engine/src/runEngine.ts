@@ -662,8 +662,10 @@ export function runEngine(opts: {
   });
 
   const reliabilityBlocks = reliability === "Weak";
-  // Hammer threshold: 8 for Strong, 15 for Moderate/Weak (Proxy Reality Check)
-  const hammer_edge_used = reliability === "Strong" ? 8 : dna.hammerEdge;
+  // Hammer threshold: 8 for Strong, 15 for Moderate (Proxy Reality Check — Update 1).
+  // Weak never reaches a Hammer (reliabilityBlocks, below), so no Weak threshold applies.
+  const hammer_edge_used =
+    reliability === "Strong" ? 8 : Math.max(15, dna.hammerEdge);
 
   if (is_rerun && (total_hb_expansion > 10 || total_lb_reduction > 6)) {
     heavy_adj_kill = true;

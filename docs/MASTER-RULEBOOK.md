@@ -198,7 +198,7 @@ Apply Foul Engine (Expand HB only if Margin ≤ 6 and FT ≥ 0.75).
 Width Control: Final range width MUST NOT exceed 18 points. Cap HB if needed. DECISION ENGINE (STRICT+):
 Step 1: Compare Line to Range. (Line < LB-3 = OVER / Line > HB+3 = UNDER).
 Step 2: DYNAMIC BUFFER ZONE (CRITICAL): For the NBA, apply a ±3 point protection zone. For all other leagues (FIBA/Tier 2), apply a tighter ±2 point protection zone. If the line falls within this buffer relative to the LB or HB, the decision is NO ACTION.
-Step 3: Activation & Reliability: The engine is only allowed to trigger a bet if Range Width ≤ 18 (or ≤ 22 for NBA). Furthermore, if Data Reliability is "Weak," the final decision MUST be NO ACTION, unless it is a valid HAMMER PLAY.
+Step 3: Activation & Reliability: The engine is only allowed to trigger a bet if Range Width ≤ 18 (or ≤ 22 for NBA). Furthermore, if Data Reliability is "Weak," the final decision MUST be NO ACTION — a Hammer Play does NOT override Data Reliability limits.
 Step 4: The Stacking Cap: The combined High Bound (HB) expansion from Rule 9 (Pace Hijack) and Rule 10 (Foul Engine) must NEVER exceed +12 total points.
 Step 4B: THE HAMMER PLAY (Aggressive Profit Trigger & Variance Check) Condition: The Market Line must be 8 points or more away from your Low Bound (LB) or High Bound (HB) AND the Market Line must sit completely outside the teams' recent 5-game scoring variance (e.g., if betting an Over 150 Hammer, at least one team must have shown the capacity to push pace/scoring near that number recently). Action: OVERRIDE Rule 13 (Buffer) and Rule 14 (Volatility). Command: You MUST trigger a bet. A massive mathematical edge backed by real variance dictates action regardless of stability. Label: Mark as "HAMMER PLAY" and set Confidence to HIGH. MANDATORY COMPLIANCE VERIFICATION: ≠===========================================≠
 Gem instructions have duly observed in the following categories
@@ -336,7 +336,7 @@ The engine must factor in the "OT Risk" for tight margins (\leq 3 points) but ex
 4. NEW LOGICS (BASED ON RECENT TESTING)
 Logic A: The "Proxy Reality" Check (The Russia Fix)
 Trigger: If Reliability = Moderate/Weak.
-Action: Reduce the "Hammer Play" edge requirement from 8 points to 15 points. You need a massive gap to trust a proxy.
+Action: Reduce the "Hammer Play" edge requirement from 8 points to 15 points. You need a massive gap to trust a proxy. (Supersedes the original Rule 16 8-point figure for Moderate reliability; Strong stays at 8.)
 Logic B: The "Stall" Sensor (The Israel/Russia Fix)
 Trigger: Any quarter ends with a combined score < 30 points.
 Action: Immediately compress the High Bound (HB) by -8 points. This accounts for historical collapses where teams stop scoring in the 2nd half.
@@ -700,7 +700,7 @@ flagged `stale` and pays +0.5 buffer. As of this snapshot: Uruguay LUB
 
 **Splits that must never share a profile:**
 
-- WNBA vs WNBA Preseason — preseason runs deep rotations; 174.1 vs 167.6 avg total.
+- WNBA vs WNBA Preseason — preseason runs deep rotations; 173.4 vs 167.6 avg total.
 - The three PBA conferences — Governors' 218.0, Commissioner's 208.0, Philippine
   Cup 187.5. The import rules drive a 30-point spread; one shared PBA profile is
   wrong for at least two of them.

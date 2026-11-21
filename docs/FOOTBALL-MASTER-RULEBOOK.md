@@ -124,7 +124,7 @@ These compute as RISK OUTPUTS (LOW/MODERATE/HIGH with printed frequencies and sa
 **Rule 36 — Market Position:** ladder 0.5 / 1.5 / 2.5 / 3.5 / 4.5 (half-lines only, Sportybet-native; Asian quarters 2.25/2.75 deferred to v2). Line vs range exactly as basketball Rule 12.
 **Rule 37 — Hook Shield:** buffer = league buffer (0.35–0.40 goals). A projection of 2.6 vs a 2.5 line is a coin flip — blocked.
 **Rule 38 — Volatility Kill:** width > league cap → NO ACTION on the given line (watch-line still issued). 90′ settlement explicit in every verdict.
-**Rule 39 — Hammer Play:** edge ≥ 0.75 goals (Strong) / ≥ 1.25 (Moderate-Weak, the Proxy Reality doctrine). Stall Risk HIGH overrides Hammer — no Hammer into a park-the-bus profile.
+**Rule 39 — Hammer Play:** edge ≥ 0.75 goals (Strong) / ≥ 1.25 (Moderate, the Proxy Reality doctrine). Stall Risk HIGH overrides Hammer — no Hammer into a park-the-bus profile.
 **Rule 40 — BTTS Cross-Check:** OVER verdict + BTTS-No profile (or reverse) → contradiction printed, confidence −1.
 **Rule 41 — Conflict Audit:** ≥ 2 high-impact modules opposing the verdict → confidence −1 AND watch-line with reliability cushion (0 / 0.5 / 0.75 goals by tier). NEVER a forced blank: NO ACTION is reserved for Rule 42 and hook-blocks only — every analysis hands back an actionable number or a truthfully-priced watch-line (the anti-No-Action-bias doctrine).
 **Rule 42 — Fixed/Sold-Out Tells (the one permitted NO ACTION zone):** line moves ≥ 0.75 against public news direction · obscure league + abnormal liquidity · odds collapse without any reported cause. Two or more tells → NO ACTION, reason printed.

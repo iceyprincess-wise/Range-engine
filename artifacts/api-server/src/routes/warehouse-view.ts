@@ -96,7 +96,7 @@ router.get("/v1/warehouse", (_req: Request, res: Response) => {
         const pick = (k: string) => { const it = st[k]; return it ? (isHome ? { m: it.hv, a: it.ht } : { m: it.av, a: it.at }) : null; };
         const ft = pick("freeThrowsScored"), p3 = pick("threePointersScored"), fg = pick("fieldGoalsScored");
         const fl = st["totalFouls"] ? (isHome ? st["totalFouls"].hv : st["totalFouls"].av) : null;
-        if (ft || p3 || fg) sn++;
+        if ((ft?.a && ft.m != null) || (p3?.a && p3.m != null) || (fg?.a && fg.m != null)) sn++;
         // D-2026-11-18-59: same null-make guard as prematch — a null
         // make with attempts present is missing data, not 0 makes.
         if (ft?.a && ft.m != null) { ftM += ft.m; ftA += ft.a; }

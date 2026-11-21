@@ -367,7 +367,7 @@ const shootingSeries = (games: any[], teamId: number) => {
     const isHome = g.homeTeam?.id === teamId;
     const fl = s["totalFouls"] ? (isHome ? s["totalFouls"].hv : s["totalFouls"].av) : null;
     const ft = s["freeThrowsScored"] ? (isHome ? s["freeThrowsScored"].ht : s["freeThrowsScored"].at) : null;
-    if (fl != null && ft != null) { fouls.push(fl); ftAttempts.push(ft); }
+    if (fl != null) fouls.push(fl); if (ft != null) ftAttempts.push(ft);
   }
   return { fouls, ftAttempts };
 };

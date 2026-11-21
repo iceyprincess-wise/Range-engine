@@ -12,7 +12,13 @@
 const fs = require("fs"), path = require("path");
 const storePath = path.join(__dirname, "..", "data", "store.json");
 if (!fs.existsSync(storePath)) { console.error("missing store:", storePath); process.exit(1); }
-const s = JSON.parse(fs.readFileSync(storePath, "utf8"));
+let s;
+try {
+  s = JSON.parse(fs.readFileSync(storePath, "utf8"));
+} catch {
+  console.error("unreadable store:", storePath);
+  process.exit(1);
+}
 const games = Object.values(s.games || {});
 const key = e => e?.tournament?.uniqueTournament?.name || e?.tournament?.name || "UNKNOWN";
 const num = v => (typeof v === "number" && isFinite(v) ? v : null);
