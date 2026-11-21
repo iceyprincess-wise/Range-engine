@@ -80,7 +80,7 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
   const [refreshError, setRefreshError] = useState<string | null>(null);
   // D-2026-11-17-24: minimum 30s between Refresh Board taps.
   // D-2026-11-21-144: persisted — a reload used to reset the throttle.
-  const lastRefreshAtRef = useRef<number>(() => { try { return Number(localStorage.getItem(LIVE_MATRIX_LAST_REFRESH_KEY) ?? 0) || 0; } catch { return 0; } }());
+  const lastRefreshAtRef = useRef<number>((() => { try { return Number(localStorage.getItem(LIVE_MATRIX_LAST_REFRESH_KEY) ?? 0) || 0; } catch { return 0; } })());
   // D-2026-11-17-25: persist live state with a short TTL.
   // D-2026-11-17-42: skip the first run — it used to re-stamp ts on
   // mount, so a 9-minute-old entry survived ~10 more minutes.
