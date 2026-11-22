@@ -18,13 +18,20 @@ if (Number.isNaN(port) || !Number.isInteger(port) || port <= 0 || port > 65535) 
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const server = app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
+const server = app.listen(port);
 
+// 'listening' fires on success only and 'error' on failure only —
+// the standard Node events, independent of Express 5's callback
+// wrapping (which invokes a listen callback with the error too, so
+// logging "Server listening" from the callback would lie on a
+// failed bind). A listen failure (e.g. EADDRINUSE) is logged
+// cleanly and exits 1, as before.
+server.on("listening", () => {
   logger.info({ port }, "Server listening");
+});
+server.on("error", (err) => {
+  logger.error({ err }, "Error listening on port");
+  process.exit(1);
 });
 
 // Flush the warehouse on shutdown: Render's free tier replaces

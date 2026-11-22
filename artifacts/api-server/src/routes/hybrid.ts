@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
-import { markDirty, persist, store, resolveDataDir } from "../lib/warehouse";
+import { markDirty, persist, store, resolveDataDir, findCrossProviderDuplicate } from "../lib/warehouse";
 import { teamKey } from "../lib/teamNames";
 
 const router = Router();
@@ -110,7 +110,7 @@ const view = (g: any) => ({
 // A game that fails bankable() can NEVER enter the warehouse, so
 // calling it "new" makes the inbox promise a send that always skips
 // it. Three honest states instead.
-const statusOf = (g: any) => (store.games[g?.id] ? "already-exist" : bankable(g) ? "new" : "invalid");
+const statusOf = (g: any) => (store.games[g?.id] || findCrossProviderDuplicate(g) ? "already-exist" : bankable(g) ? "new" : "invalid");
 
 // GET /v1/hybrid/inbox — read FRESH on every request (never cached at
 // boot), so a pushed or hand-dropped inbox file is visible without a
@@ -208,17 +208,20 @@ router.post("/v1/hybrid/import", (req: Request, res: Response) => {
   const wanted = Array.isArray(body.ids) && body.ids.length > 0
     ? new Set((body.ids as unknown[]).map((x) => Number(x)).filter((n) => Number.isFinite(n)))
     : null;
-  let added = 0, alreadyExist = 0, skippedInvalid = 0;
+  let added = 0, alreadyExist = 0, skippedInvalid = 0, crossProviderDuplicates = 0;
   for (const g of inbox.games) {
     if (!g?.id) { skippedInvalid++; continue; }
     if (wanted && !wanted.has(Number(g.id))) continue;
     if (!bankable(g)) { skippedInvalid++; continue; }
     if (store.games[g.id]) { alreadyExist++; continue; }
+    // Cross-provider duplicate: the same real game already banked
+    // under another provider's id (D-2026-11-22-166).
+    if (findCrossProviderDuplicate(g)) { crossProviderDuplicates++; alreadyExist++; continue; }
     store.games[g.id] = g; markDirty(); added++;
   }
   const merged = mergeStatsTeams(inbox.stats, inbox.teams);
   if (added > 0 || merged.statsAdded > 0 || merged.teamsAdded > 0) persist();
-  return res.json({ added, alreadyExist, skippedInvalid, ...merged, total: inbox.games.length });
+  return res.json({ added, alreadyExist, skippedInvalid, crossProviderDuplicates, ...merged, total: inbox.games.length });
 });
 
 // POST /v1/hybrid/pull — body {sourceUrl}. Fetches the source server's
@@ -240,15 +243,18 @@ router.post("/v1/hybrid/pull", async (req: Request, res: Response) => {
     }
     const data = (await r.json()) as { games?: unknown; stats?: unknown; teams?: unknown };
     const games = Array.isArray(data?.games) ? data.games as any[] : [];
-    let added = 0, alreadyExist = 0, skippedInvalid = 0;
+    let added = 0, alreadyExist = 0, skippedInvalid = 0, crossProviderDuplicates = 0;
     for (const g of games) {
       if (!bankable(g)) { skippedInvalid++; continue; }
       if (store.games[g.id]) { alreadyExist++; continue; }
+      // Cross-provider duplicate: the same real game already banked
+      // under another provider's id (D-2026-11-22-166).
+      if (findCrossProviderDuplicate(g)) { crossProviderDuplicates++; alreadyExist++; continue; }
       store.games[g.id] = g; markDirty(); added++;
     }
     const merged = mergeStatsTeams(data?.stats, data?.teams);
     if (added > 0 || merged.statsAdded > 0 || merged.teamsAdded > 0) persist();
-    return res.json({ added, alreadyExist, skippedInvalid, ...merged, sourceGames: games.length });
+    return res.json({ added, alreadyExist, skippedInvalid, crossProviderDuplicates, ...merged, sourceGames: games.length });
   } catch (err: any) {
     const msg = err?.name === "AbortError"
       ? "pull failed: source did not respond within 90s (it may be waking from spin-down — try again)"

@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { store, rememberGames, markDirty, persist } from "../lib/warehouse";
+import { store, rememberGames, markDirty, persist, findCrossProviderDuplicate } from "../lib/warehouse";
 import { NAME_ALIASES, normTeamName as normName } from "../lib/teamNames";
 
 const router = Router();
@@ -251,10 +251,9 @@ router.get("/v1/freefeed/bank", async (req: Request, res: Response) => {
       const g = conv.game;
       // The same real game may already be banked under a BasketAPI id:
       // same two team ids within 12h = the same game, do not double-bank.
-      const dupe = (Object.values(store.games) as any[]).find(
-        (x) => x.id !== g.id && x.homeTeam?.id === g.homeTeam.id && x.awayTeam?.id === g.awayTeam.id &&
-          x.startTimestamp && Math.abs(x.startTimestamp - g.startTimestamp) < 43200,
-      );
+      // Shared helper (warehouse.ts) — the same check now guards every
+      // intake through rememberGames (D-2026-11-22-166).
+      const dupe = findCrossProviderDuplicate(g);
       if (dupe) { crossProviderDuplicates++; continue; }
       if (store.games[g.id]) { alreadyBanked++; continue; }
       rememberGames([g]);

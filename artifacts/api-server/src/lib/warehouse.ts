@@ -127,9 +127,31 @@ if (storeRekeyed > 0) { markDirty(); persist(); }
 const isFinished = (e: any) => e?.status?.type === "finished";
 const hasScores = (e: any) =>
   typeof e?.homeScore?.current === "number" && typeof e?.awayScore?.current === "number";
+// D-2026-11-22-166: cross-provider duplicate — the same real game
+// banked under two ids (ESPN event id vs BasketAPI id). Same two
+// team ids (BasketAPI id space on both sides: convertEvent maps ESPN
+// teams through teamIdByName) starting within 12h = the same game.
+// The check used to live only on the ESPN bank path (freefeed.ts);
+// every intake must share it, so it lives here. Returns the stored
+// game when e duplicates it, else null. Fail open: missing team ids
+// or start timestamps fall through to the id-only logic below.
+export const findCrossProviderDuplicate = (e: any): any | null => {
+  const hId = e?.homeTeam?.id, aId = e?.awayTeam?.id, ts = e?.startTimestamp;
+  if (hId == null || aId == null || typeof ts !== "number") return null;
+  for (const x of Object.values(store.games) as any[]) {
+    if (x.id === e.id) continue;
+    if (x.homeTeam?.id === hId && x.awayTeam?.id === aId &&
+      x.startTimestamp && Math.abs(x.startTimestamp - ts) < 43200) return x;
+  }
+  return null;
+};
+
 export const rememberGames = (events: any[]) => {
   for (const e of events) {
     if (!e?.id || !isFinished(e) || !hasScores(e)) continue;
+    // Cross-provider duplicate: already banked under another
+    // provider's id — do not store a second copy (D-2026-11-22-166).
+    if (findCrossProviderDuplicate(e)) continue;
     const existing = store.games[e.id];
     if (!existing) { store.games[e.id] = e; markDirty(); continue; }
     // First-write-wins used to freeze a scoreless copy forever: every

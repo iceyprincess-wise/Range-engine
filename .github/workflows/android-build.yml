@@ -3,6 +3,9 @@ name: Build Native Android APK
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'artifacts/api-server/data/**'
+      - '**.md'
   workflow_dispatch:
 
 jobs:

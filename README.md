@@ -31,8 +31,13 @@ git-ignored — the running server rewrites those files.
 
 Pushes to `main` build a debug APK in GitHub Actions
 (`.github/workflows/android-build.yml`, also runs unit tests).
-Locally: `cd artifacts/mockup-sandbox && pnpm exec cap sync android`
+Locally: `cd artifacts/mockup-sandbox && pnpm run cap:sync`
 then `cd android && ./gradlew assembleDebug`.
+Fresh clone first: `cap sync` regenerates the Capacitor Android
+project (`android/capacitor-cordova-android-plugins/`,
+`android/capacitor.settings.gradle`) — that directory is
+git-ignored, so `./gradlew assembleDebug` in a fresh clone fails
+at settings evaluation until `cap sync` has run once.
 
 ## Storage (file mode only)
 
