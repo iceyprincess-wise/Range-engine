@@ -21,5 +21,12 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- D-2026-11-30-202: Android 12+ reads the windowSplashScreen*
+             tokens, not android:background. Brand navy background with
+             the existing splash art as the animated icon. -->
+        <item name="windowSplashScreenBackground">@color/colorPrimaryDark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/colorPrimaryDark</item>
+        <item name="windowSplashScreenAnimationDuration">1000</item>
     </style>
 </resources>

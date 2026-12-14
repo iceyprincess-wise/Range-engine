@@ -38,6 +38,14 @@ const loadStore = (): Store => {
   catch { return { teams: {}, games: {}, stats: {} }; } // first run: no file yet
   try {
     const parsed = JSON.parse(raw);
+    // D-2026-11-30-201: an array (or scalar) root used to pass the map
+    // backfill below (properties on an array) and return as Store;
+    // persist() then JSON.stringify'd only the array indices, silently
+    // dropping every banked game. A non-object root is corrupt: fall
+    // through to the corrupt-file handler (backup + empty store).
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(`store.json root must be an object, got ${Array.isArray(parsed) ? "array" : typeof parsed}`);
+    }
     // Shape backfill: a parseable file missing a map used to leave it
     // undefined, and rememberGames then threw inside request handlers.
     for (const k of ["teams", "games", "stats"] as const) {

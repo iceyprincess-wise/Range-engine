@@ -28,8 +28,17 @@ router.get("/v1/league-dna", (req: Request, res: Response) => {
   const totals: number[] = [];
   let foulTotal = 0, foulGames = 0;
   for (const g of Object.values(store.games) as any[]) {
-    const name = tokens((g.tournament?.category?.name ?? "") + " " + (g.tournament?.name ?? ""));
-    if (!qWords.every((w) => name.includes(w))) continue;
+    // D-2026-11-30-207: the old subset test pooled sub-leagues —
+    // "NBA" matched "NBA G League" / "NBA Summer League" (different
+    // pace). Match the FAMILY token set exactly instead (category +
+    // tournament base before any ", Playoffs"-style suffix): every
+    // query word in the family AND every family word in the query.
+    // "USA - NBA" matches "USA NBA" and its Playoffs split, but not
+    // "USA NBA G League". Two-letter words are dropped on both sides.
+    const family = tokens(((g.tournament?.category?.name ?? "") + " " + String(g.tournament?.name ?? "").split(",")[0]).trim()).filter((w) => w.length > 2);
+    const qSet = new Set(qWords);
+    const fSet = new Set(family);
+    if (qSet.size !== fSet.size || ![...qSet].every((w) => fSet.has(w))) continue;
     const h = g.homeScore?.current, a = g.awayScore?.current;
     if (h != null && a != null) totals.push(h + a);
     const tf = store.stats[g.id]?.totalFouls;

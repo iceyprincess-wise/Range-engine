@@ -12,6 +12,10 @@ try {
   console.error("unreadable archive export:", p);
   process.exit(1);
 }
+// D-2026-11-30-208: shape guard — a non-array history/archive
+// used to throw a bare TypeError in flatMap below.
+if (!x || typeof x !== "object" || Array.isArray(x)) { console.error("archive export must be a JSON object with history/archive arrays"); process.exit(1); }
+if ((x.history !== undefined && !Array.isArray(x.history)) || (x.archive !== undefined && !Array.isArray(x.archive))) { console.error("archive export history/archive must be arrays"); process.exit(1); }
 const hist = x.history || [], arch = x.archive || [];
 console.log("exportedAt:", x.exportedAt, "| history:", hist.length, "| archive:", arch.length);
 

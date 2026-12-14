@@ -1,13 +1,16 @@
 import { build } from "esbuild";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+// D-2026-11-30-209: .pathname leaves %20 encoded, so any repo path
+// with a space broke here. fileURLToPath decodes it.
+const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, ".dna-bundle.mjs");
 await build({
   entryPoints: [path.resolve(here, "../../../lib/range-engine/src/leagueDna.ts")],
   bundle: true, platform: "node", format: "esm", outfile: out, logLevel: "silent",
 });
-const { getLeagueDNA } = await import("file://" + out);
+const { getLeagueDNA } = await import(pathToFileURL(out).href);
 
 const names = ["WNBA", "The Basketball Tournament", "WNBA Preseason", "Big V", "LDA", "LDB",
   "Lebanese Basketball League", "Uruguay LUB", "PBA Commissioner's Cup", "PBA Philippine Cup",

@@ -12,6 +12,10 @@ try {
   console.error("unreadable archive export:", archivePath);
   process.exit(1);
 }
+// D-2026-11-30-208: shape guard — a non-array history used to
+// throw a bare TypeError at hist.map below.
+if (!x || typeof x !== "object" || Array.isArray(x)) { console.error("archive export must be a JSON object with a history array"); process.exit(1); }
+if (x.history !== undefined && !Array.isArray(x.history)) { console.error("archive export history must be an array"); process.exit(1); }
 const hist = x.history || [];
 console.log("history entries:", hist.length, "| unique ids:", new Set(hist.map(h => h.id)).size);
 for (const h of hist) {

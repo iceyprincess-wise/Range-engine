@@ -12,6 +12,10 @@ try {
   console.error("unreadable store:", storePath);
   process.exit(1);
 }
+// D-2026-11-30-208: shape guard — a non-object store, or a
+// non-object games map, used to throw a bare TypeError below.
+if (!s || typeof s !== "object" || Array.isArray(s)) { console.error("store must be a JSON object with a games map"); process.exit(1); }
+if (s.games !== undefined && (typeof s.games !== "object" || s.games === null)) { console.error("store games must be an object map"); process.exit(1); }
 const g = Object.values(s.games || {});
 // Usage: node h2h-probe.cjs [home-substring] [away-substring]  (defaults: portland fever)
 const homeNeed = (process.argv[2] || "portland").toLowerCase();

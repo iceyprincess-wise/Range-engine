@@ -88,7 +88,9 @@ router.get("/v1/sync", async (req: Request, res: Response) => {
   }
 
   try {
-    const cacheKey = `live-${homeTeam}-${awayTeam}`;
+    // D-2026-11-30-206: the key used to omit league, so the same
+        // two teams in two leagues shared one cached payload.
+    const cacheKey = `live-${league || ""}-${homeTeam}-${awayTeam}`;
     const cached = getCached(cacheKey);
     if (cached) {
       if (cached.__notFound) return res.status(404).json({ error: "Live match not found for the requested teams" });
@@ -148,6 +150,10 @@ router.get("/v1/sync", async (req: Request, res: Response) => {
         const totalPeriods = typeof t.totalPeriodCount === "number" ? t.totalPeriodCount : 4;
         const overtimeLength = typeof t.overtimeLength === "number" ? t.overtimeLength : 300;
         const otActive = target.homeScore?.overtime != null || target.awayScore?.overtime != null;
+        // D-2026-11-30-205: number of OT periods so far, from
+        // totalPeriodCount when the provider increments it per OT
+        // (5 = 1OT, 6 = 2OT); 1 when it stays at 4 (no signal).
+        const otPeriods = otActive ? Math.max(1, totalPeriods - 4) : 0;
         let elapsed: number | null = typeof t.played === "number" && t.played > 0 ? t.played : null;
         if (elapsed == null && typeof t.currentPeriodStartTimestamp === "number") {
           const started = [target.homeScore?.period1, target.homeScore?.period2, target.homeScore?.period3, target.homeScore?.period4].filter((v: any) => v != null).length;
@@ -161,10 +167,10 @@ router.get("/v1/sync", async (req: Request, res: Response) => {
           // currentPeriodStartTimestamp is the OT start once an
           // overtime score exists — the same assumption the old
           // fallback already made for Q4.
-          elapsed = otActive ? 4 * periodLength + Math.min(inPeriod, overtimeLength) : started > 0 ? (started - 1) * periodLength + inPeriod : inPeriod;
+          elapsed = otActive ? 4 * periodLength + Math.max(0, otPeriods - 1) * overtimeLength + Math.min(inPeriod, overtimeLength) : started > 0 ? (started - 1) * periodLength + inPeriod : inPeriod;
         }
         if (elapsed == null) return null;
-        const gameSeconds = periodLength * totalPeriods + (otActive ? overtimeLength : 0);
+        const gameSeconds = otActive ? 4 * periodLength + otPeriods * overtimeLength : periodLength * totalPeriods;
         return { elapsedSeconds: Math.max(0, Math.min(elapsed, gameSeconds)), gameSeconds, periodLength, totalPeriods };
       })(),
       // No statistics payload: this handler used to spend a second

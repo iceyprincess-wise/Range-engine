@@ -1695,12 +1695,22 @@ export function RangeEngine() {
                   <p className="text-[9px] font-bold uppercase tracking-widest text-zinc-500 border-b border-yellow-950 pb-2">
                     ⏱ 
     <datalist id="leagues">
-      <option value="Turkiye - Super Lig" />
-      <option value="USA - NBA Regular Season" />
-      <option value="Russia - Super League" />
-      <option value="EuroLeague Basketball" />
-      <option value="England - Premier League (Football)" />
-      <option value="Mexico - CIBACOPA" />
+      {/* D-2026-11-30-203: the old 6 hardcodes ignored the banked
+          tournaments list (gTours, up to 175). Offer every banked
+          tournament as "Country - Name"; the hardcodes are only the
+          fallback while no bank has loaded yet. */}
+      {gTours.length > 0 ? (
+        gTours.map((t) => <option key={t.id} value={`${t.country} - ${t.name}`} />)
+      ) : (
+        <>
+          <option value="Turkiye - Super Lig" />
+          <option value="USA - NBA Regular Season" />
+          <option value="Russia - Super League" />
+          <option value="EuroLeague Basketball" />
+          <option value="England - Premier League (Football)" />
+          <option value="Mexico - CIBACOPA" />
+        </>
+      )}
     </datalist>
     <datalist id="teams">
       <option value="Fenerbahce Istanbul" />

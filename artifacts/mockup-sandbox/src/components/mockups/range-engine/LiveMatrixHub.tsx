@@ -372,6 +372,12 @@ export const LiveMatrixHub: React.FC<LiveMatrixHubProps> = ({ history, setHistor
       // normal 50% — report UNKNOWN and stamp nothing as verified.
       if (parsedStats.possession.home === "—" || parsedStats.possession.away === "—") {
         setStallStatus(prev => ({ ...prev, [historyId]: { risk: "UNKNOWN", note: "Possession data unavailable — no stall assessment.", verifiedAt: null } }));
+        // D-2026-11-30-204: the old early return ran before
+        // setMatchStats, so stats stayed undefined and the UNKNOWN
+        // stall banner (rendered inside the stats branch) never
+        // appeared. Stamp the stats as well, so the stall renders.
+        setMatchStats(prev => ({ ...prev, [historyId]: parsedStats }));
+        setFetchedAt((prev) => ({ ...prev, [historyId]: Date.now() }));
         return;
       }
 
